@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { fetchListings, PAGE_SIZE, type Listing, type ListingStatus, type SortKey } from '@/lib/api';
 import { EMPTY, formatDate, formatPrice } from '@/lib/format';
+import { MAX_SEARCH_LENGTH, sanitizeSearch } from '@/lib/sanitize';
 import { loadSort, saveSort, type SortState } from '@/lib/sortStorage';
 import { useReportError } from './ErrorToast';
 import { StatCards } from './StatCards';
@@ -68,7 +69,7 @@ export function ListingsPage() {
   }, []);
 
   useEffect(() => {
-    const next = searchText.trim();
+    const next = sanitizeSearch(searchText);
     if (next === q) return;
     const timer = setTimeout(() => {
       setQ(next);
@@ -144,6 +145,7 @@ export function ListingsPage() {
           onChange={(e) => setSearchText(e.target.value)}
           placeholder="Search reference, title or community"
           aria-label="Search listings"
+          maxLength={MAX_SEARCH_LENGTH}
           className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 sm:max-w-sm"
         />
         <fieldset className="flex items-center gap-2">
