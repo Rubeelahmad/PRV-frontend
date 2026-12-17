@@ -1,4 +1,5 @@
-// Display rules: day first (en-GB), 24-hour times, AED money, "—" for a missing value.
+// Display rules: day first (en-GB), AED money, "—" for a missing value.
+// No time of day is shown on this screen; if one is added, use en-GB with hourCycle 'h23'.
 export const EMPTY = '—';
 
 // Dates from the API are UTC midnight. Format them in the Dubai zone so that
@@ -12,28 +13,12 @@ const dateFormat = new Intl.DateTimeFormat('en-GB', {
   timeZone: TIME_ZONE,
 });
 
-const dateTimeFormat = new Intl.DateTimeFormat('en-GB', {
-  day: '2-digit',
-  month: '2-digit',
-  year: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-  timeZone: TIME_ZONE,
-});
-
 const numberFormat = new Intl.NumberFormat('en-GB');
 
 export function formatDate(iso: string | null | undefined): string {
   if (!iso) return EMPTY;
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? EMPTY : dateFormat.format(d);
-}
-
-export function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return EMPTY;
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? EMPTY : dateTimeFormat.format(d).replace(',', '');
 }
 
 export function formatPrice(value: number | null | undefined): string {
