@@ -15,6 +15,7 @@ export type ListingsQuery = {
   order: Order;
   q: string;
   statuses: ListingStatus[];
+  beds: number[]; // NOT in openapi.json yet. Sent as asked for in HANDOFF.md
 };
 
 export type ListingsResponse = {
@@ -68,6 +69,8 @@ export async function fetchListings(query: ListingsQuery): Promise<ListingsRespo
     sort: query.sort,
     order: query.order,
     q: sanitizeSearch(query.q) || undefined,
+    // Whole numbers from 1 to 10 only, comma-separated like `status`.
+    beds: query.beds.filter((n) => Number.isInteger(n) && n >= 1 && n <= 10).join(',') || undefined,
     // Only known statuses are ever sent.
     status: query.statuses.filter((s) => STATUS_VALUES.includes(s)).join(',') || undefined,
   });

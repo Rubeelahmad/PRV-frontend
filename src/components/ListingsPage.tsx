@@ -47,6 +47,8 @@ const STATUSES: { value: ListingStatus; label: string }[] = [
   { value: 'sold', label: 'Sold' },
 ];
 
+const BEDS_OPTIONS = [1, 2, 3, 4];
+
 type TableState = { kind: 'loading' | 'ready' | 'error'; rows: Listing[]; total: number };
 
 const btn =
@@ -61,6 +63,7 @@ export function ListingsPage() {
   const [searchText, setSearchText] = useState(''); // what is typed
   const [q, setQ] = useState(''); // what is sent: typed text, 300 ms after typing stops
   const [statuses, setStatuses] = useState<ListingStatus[]>([]);
+  const [beds, setBeds] = useState<number[]>([]);
   const [table, setTable] = useState<TableState>({ kind: 'loading', rows: [], total: 0 });
   const [reloadTick, setReloadTick] = useState(0);
 
@@ -84,7 +87,7 @@ export function ListingsPage() {
     // its answer is dropped, so a slow old response can never replace a newer one.
     let stale = false;
     setTable((t) => ({ ...t, kind: 'loading' }));
-    fetchListings({ page, sort: sort.sort, order: sort.order, q, statuses })
+    fetchListings({ page, sort: sort.sort, order: sort.order, q, statuses, beds })
       .then((res) => {
         if (stale) return;
         setTable({ kind: 'ready', rows: res.data, total: res.meta.total });
@@ -97,7 +100,7 @@ export function ListingsPage() {
     return () => {
       stale = true;
     };
-  }, [page, sort, q, statuses, reloadTick, reportError]);
+  }, [page, sort, q, statuses, beds, reloadTick, reportError]);
 
   function onSort(key: SortKey) {
     if (!sort) return;
@@ -120,6 +123,11 @@ export function ListingsPage() {
     onStatuses(statuses.includes(status) ? statuses.filter((s) => s !== status) : [...statuses, status]);
   }
 
+  function toggleBeds(n: number) {
+    setBeds((current) => BEDS_OPTIONS.filter((b) => (b === n ? !current.includes(b) : current.includes(b))));
+    setPage(0); // any change to filters goes back to the first page
+  }
+
   function onCard(status: ListingStatus) {
     // Clicking the active card again clears the filter.
     onStatuses(statuses.length === 1 && statuses[0] === status ? [] : [status]);
@@ -138,7 +146,7 @@ export function ListingsPage() {
 
       <StatCards q={q} selected={statuses} onSelect={onCard} />
 
-      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6">
         <input
           type="search"
           value={searchText}
@@ -168,6 +176,31 @@ export function ListingsPage() {
                 }`}
               >
                 {s.label}
+              </button>
+            );
+          })}
+        </fieldset>
+        <fieldset className="flex items-center gap-2">
+          <legend className="sr-only">Filter by beds</legend>
+          <span aria-hidden className="text-sm text-slate-500">
+            Beds
+          </span>
+          {BEDS_OPTIONS.map((n) => {
+            const on = beds.includes(n);
+            return (
+              <button
+                key={n}
+                type="button"
+                aria-pressed={on}
+                aria-label={`${n} ${n === 1 ? 'bed' : 'beds'}`}
+                onClick={() => toggleBeds(n)}
+                className={`h-8 w-8 rounded-full border text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                  on
+                    ? 'border-indigo-600 bg-indigo-600 text-white'
+                    : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                {n}
               </button>
             );
           })}
