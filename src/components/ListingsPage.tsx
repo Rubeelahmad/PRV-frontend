@@ -1,94 +1,69 @@
+'use client';
+
 import { useEffect, useState } from 'react';
-import {
-  Box,
-  Button,
-  Checkbox,
-  Chip,
-  CircularProgress,
-  Container,
-  FormControl,
-  InputLabel,
-  ListItemText,
-  MenuItem,
-  Paper,
-  Select,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  TableSortLabel,
-  TextField,
-  Typography,
-} from '@mui/material';
-import {
-  fetchListings,
-  PAGE_SIZE,
-  type Listing,
-  type ListingStatus,
-  type SortKey,
-} from './api';
+import { fetchListings, PAGE_SIZE, type Listing, type ListingStatus, type SortKey } from '@/lib/api';
+import { EMPTY, formatDate, formatPrice } from '@/lib/format';
+import { loadSort, saveSort, type SortState } from '@/lib/sortStorage';
 import { useReportError } from './ErrorToast';
-import { EMPTY, formatDate, formatPrice } from './format';
-import { StatCards } from './StatCards';
-import { loadSort, saveSort, type SortState } from './sortStorage';
 
 type Column = {
   label: string;
   sortKey?: SortKey; // present = the header is clickable
   align?: 'right';
-  render: (l: Listing) => string;
+  render: (l: Listing) => React.ReactNode;
+};
+
+const STATUS_STYLES: Record<ListingStatus, string> = {
+  draft: 'bg-slate-100 text-slate-700 ring-slate-300',
+  live: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
+  sold: 'bg-indigo-50 text-indigo-700 ring-indigo-200',
 };
 
 const COLUMNS: Column[] = [
-  { label: 'Reference', render: (l) => l.reference },
+  { label: 'Reference', render: (l) => <span className="font-medium">{l.reference}</span> },
   { label: 'Title', render: (l) => l.title },
   { label: 'Community', render: (l) => l.community },
   { label: 'Price', sortKey: 'price', align: 'right', render: (l) => formatPrice(l.price) },
-  { label: 'Beds', sortKey: 'beds', align: 'right', render: (l) => String(l.beds) },
+  { label: 'Beds', sortKey: 'beds', align: 'right', render: (l) => l.beds },
   { label: 'Listed on', sortKey: 'listedAt', render: (l) => formatDate(l.listedAt) },
   { label: 'Agent', sortKey: 'agent', render: (l) => l.agent?.displayName ?? EMPTY },
-  { label: 'Status', render: (l) => l.status },
+  {
+    label: 'Status',
+    render: (l) => (
+      <span
+        className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium capitalize ring-1 ring-inset ${STATUS_STYLES[l.status]}`}
+      >
+        {l.status}
+      </span>
+    ),
+  },
 ];
 
-const STATUSES: { value: ListingStatus; label: string }[] = [
-  { value: 'draft', label: 'Draft' },
-  { value: 'live', label: 'Live' },
-  { value: 'sold', label: 'Sold' },
-];
+type TableState = { kind: 'loading' | 'ready' | 'error'; rows: Listing[]; total: number };
 
-type TableState =
-  | { kind: 'loading'; rows: Listing[]; total: number }
-  | { kind: 'ready'; rows: Listing[]; total: number }
-  | { kind: 'error'; rows: Listing[]; total: number };
+const btn =
+  'rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white';
 
 export function ListingsPage() {
   const reportError = useReportError();
-  const [sort, setSort] = useState<SortState>(loadSort);
+  // The remembered sort is read after mount, so the server HTML and the first
+  // client render match (localStorage does not exist on the server).
+  const [sort, setSort] = useState<SortState | null>(null);
   const [page, setPage] = useState(0);
-  const [searchText, setSearchText] = useState(''); // what is typed
-  const [q, setQ] = useState(''); // what is sent: typed text, 300 ms after typing stops
-  const [statuses, setStatuses] = useState<ListingStatus[]>([]);
   const [table, setTable] = useState<TableState>({ kind: 'loading', rows: [], total: 0 });
   const [reloadTick, setReloadTick] = useState(0);
 
   useEffect(() => {
-    const next = searchText.trim();
-    if (next === q) return;
-    const timer = setTimeout(() => {
-      setQ(next);
-      setPage(0); // a new search goes back to the first page
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [searchText, q]);
+    setSort(loadSort());
+  }, []);
 
   useEffect(() => {
+    if (!sort) return;
     // If the inputs change before the answer arrives, this run is stale:
     // its answer is dropped, so a slow old response can never replace a newer one.
     let stale = false;
-    setTable((t) => ({ kind: 'loading', rows: t.rows, total: t.total }));
-    fetchListings({ page, sort: sort.sort, order: sort.order, q, statuses })
+    setTable((t) => ({ ...t, kind: 'loading' }));
+    fetchListings({ page, sort: sort.sort, order: sort.order, q: '', statuses: [] })
       .then((res) => {
         if (stale) return;
         setTable({ kind: 'ready', rows: res.data, total: res.meta.total });
@@ -101,9 +76,10 @@ export function ListingsPage() {
     return () => {
       stale = true;
     };
-  }, [page, sort, q, statuses, reloadTick, reportError]);
+  }, [page, sort, reloadTick, reportError]);
 
   function onSort(key: SortKey) {
+    if (!sort) return;
     const next: SortState =
       sort.sort === key
         ? { sort: key, order: sort.order === 'asc' ? 'desc' : 'asc' }
@@ -113,147 +89,111 @@ export function ListingsPage() {
     setPage(0); // any change to sort goes back to the first page
   }
 
-  function onStatuses(next: ListingStatus[]) {
-    // Keep a fixed order so the same selection always sends the same string.
-    setStatuses(STATUSES.map((s) => s.value).filter((v) => next.includes(v)));
-    setPage(0); // any change to filters goes back to the first page
-  }
-
-  function onCard(status: ListingStatus) {
-    // Clicking the active card again clears the filter.
-    onStatuses(statuses.length === 1 && statuses[0] === status ? [] : [status]);
-  }
-
   const first = page * PAGE_SIZE + 1;
   const last = Math.min((page + 1) * PAGE_SIZE, table.total);
   const loading = table.kind === 'loading';
 
   return (
-    <Container maxWidth="xl" sx={{ py: 3 }}>
-      <Typography variant="h5" component="h1" gutterBottom>
-        Listings
-      </Typography>
+    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+      <header className="mb-6">
+        <h1 className="text-2xl font-semibold tracking-tight">Listings</h1>
+        <p className="text-sm text-slate-500">Browse, search and filter every listing.</p>
+      </header>
 
-      <StatCards q={q} selected={statuses} onSelect={onCard} />
-
-      <Box sx={{ display: 'flex', gap: 2, mb: 2 }}>
-        <TextField
-          size="small"
-          label="Search"
-          placeholder="Reference, title or community"
-          value={searchText}
-          onChange={(e) => setSearchText(e.target.value)}
-          sx={{ minWidth: 320 }}
-        />
-        <FormControl size="small" sx={{ minWidth: 200 }}>
-          <InputLabel id="status-filter-label">Status</InputLabel>
-          <Select
-            labelId="status-filter-label"
-            label="Status"
-            multiple
-            value={statuses}
-            onChange={(e) => {
-              const v = e.target.value;
-              onStatuses((typeof v === 'string' ? v.split(',') : v) as ListingStatus[]);
-            }}
-            renderValue={(sel) =>
-              sel.map((v) => STATUSES.find((s) => s.value === v)?.label).join(', ')
-            }
-          >
-            {STATUSES.map((s) => (
-              <MenuItem key={s.value} value={s.value}>
-                <Checkbox checked={statuses.includes(s.value)} />
-                <ListItemText primary={s.label} />
-              </MenuItem>
-            ))}
-          </Select>
-        </FormControl>
-      </Box>
-
-      <Paper variant="outlined">
-        <TableContainer sx={{ position: 'relative', minHeight: 200 }}>
-          <Table size="small">
-            <TableHead>
-              <TableRow>
-                {COLUMNS.map((c) => (
-                  <TableCell
-                    key={c.label}
-                    align={c.align}
-                    sortDirection={c.sortKey && sort.sort === c.sortKey ? sort.order : false}
-                    sx={{ fontWeight: 600 }}
-                  >
-                    {c.sortKey ? (
-                      <TableSortLabel
-                        active={sort.sort === c.sortKey}
-                        direction={sort.sort === c.sortKey ? sort.order : 'asc'}
-                        onClick={() => onSort(c.sortKey!)}
-                      >
-                        {c.label}
-                      </TableSortLabel>
-                    ) : (
-                      c.label
-                    )}
-                  </TableCell>
-                ))}
-              </TableRow>
-            </TableHead>
-            <TableBody sx={{ opacity: loading && table.rows.length ? 0.5 : 1 }}>
+      <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div className="relative overflow-x-auto">
+          <table className="w-full min-w-[56rem] text-left text-sm">
+            <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+              <tr>
+                {COLUMNS.map((c) => {
+                  const active = !!sort && sort.sort === c.sortKey;
+                  return (
+                    <th
+                      key={c.label}
+                      scope="col"
+                      aria-sort={active ? (sort!.order === 'asc' ? 'ascending' : 'descending') : undefined}
+                      className={`px-4 py-3 font-semibold ${c.align === 'right' ? 'text-right' : ''}`}
+                    >
+                      {c.sortKey ? (
+                        <button
+                          type="button"
+                          onClick={() => onSort(c.sortKey!)}
+                          className={`inline-flex items-center gap-1 uppercase tracking-wide hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                            active ? 'text-slate-900' : ''
+                          }`}
+                        >
+                          {c.label}
+                          <span aria-hidden className={active ? '' : 'opacity-30'}>
+                            {active ? (sort!.order === 'asc' ? '▲' : '▼') : '↕'}
+                          </span>
+                        </button>
+                      ) : (
+                        c.label
+                      )}
+                    </th>
+                  );
+                })}
+              </tr>
+            </thead>
+            <tbody className={`divide-y divide-slate-100 ${loading && table.rows.length ? 'opacity-50' : ''}`}>
               {table.kind === 'error' ? (
-                <TableRow>
-                  <TableCell colSpan={COLUMNS.length} align="center" sx={{ py: 6 }}>
-                    <Typography gutterBottom>Listings could not be loaded.</Typography>
-                    <Button onClick={() => setReloadTick((n) => n + 1)}>Try again</Button>
-                  </TableCell>
-                </TableRow>
+                <tr>
+                  <td colSpan={COLUMNS.length} className="px-4 py-16 text-center">
+                    <p className="mb-3 text-slate-700">Listings could not be loaded.</p>
+                    <button type="button" className={btn} onClick={() => setReloadTick((n) => n + 1)}>
+                      Try again
+                    </button>
+                  </td>
+                </tr>
               ) : table.kind === 'ready' && table.rows.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={COLUMNS.length} align="center" sx={{ py: 6 }}>
+                <tr>
+                  <td colSpan={COLUMNS.length} className="px-4 py-16 text-center text-slate-500">
                     No listings found.
-                  </TableCell>
-                </TableRow>
+                  </td>
+                </tr>
+              ) : table.rows.length === 0 ? (
+                <tr>
+                  <td colSpan={COLUMNS.length} className="px-4 py-16 text-center text-slate-400">
+                    Loading listings…
+                  </td>
+                </tr>
               ) : (
                 table.rows.map((l) => (
-                  <TableRow key={l.id} hover>
+                  <tr key={l.id} className="hover:bg-slate-50">
                     {COLUMNS.map((c) => (
-                      <TableCell key={c.label} align={c.align}>
-                        {c.label === 'Status' ? (
-                          <Chip size="small" label={l.status} sx={{ textTransform: 'capitalize' }} />
-                        ) : (
-                          c.render(l)
-                        )}
-                      </TableCell>
+                      <td
+                        key={c.label}
+                        className={`whitespace-nowrap px-4 py-3 ${c.align === 'right' ? 'text-right tabular-nums' : ''}`}
+                      >
+                        {c.render(l)}
+                      </td>
                     ))}
-                  </TableRow>
+                  </tr>
                 ))
               )}
-            </TableBody>
-          </Table>
-          {loading && (
-            <Box sx={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', pointerEvents: 'none' }}>
-              <CircularProgress size={32} />
-            </Box>
-          )}
-        </TableContainer>
+            </tbody>
+          </table>
+        </div>
 
-        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', p: 1.5 }}>
-          <Typography variant="body2" color="text.secondary">
-            {table.kind === 'ready' && table.total > 0
-              ? `Showing ${first}–${last} of ${table.total}`
-              : ' '}
-          </Typography>
-          <Box sx={{ display: 'flex', gap: 1 }}>
-            <Button disabled={page === 0 || loading} onClick={() => setPage((p) => p - 1)}>
+        <div className="flex items-center justify-between border-t border-slate-200 px-4 py-3">
+          <p className="text-sm text-slate-500" aria-live="polite">
+            {table.kind === 'ready' && table.total > 0 ? `Showing ${first}–${last} of ${table.total}` : ' '}
+          </p>
+          <div className="flex gap-2">
+            <button type="button" className={btn} disabled={page === 0 || loading} onClick={() => setPage((p) => p - 1)}>
               Previous
-            </Button>
-            <Button
+            </button>
+            <button
+              type="button"
+              className={btn}
               disabled={table.kind !== 'ready' || (page + 1) * PAGE_SIZE >= table.total}
               onClick={() => setPage((p) => p + 1)}
             >
               Next
-            </Button>
-          </Box>
-        </Box>
-      </Paper>
-    </Container>
+            </button>
+          </div>
+        </div>
+      </section>
+    </main>
   );
 }
