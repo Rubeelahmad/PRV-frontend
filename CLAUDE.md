@@ -35,6 +35,6 @@
 - Message: "Area: what changed, in plain words", for example "Listings: sort by price and listed date".
 
 ## Project notes
-- Stack: Vite + React + TypeScript + MUI. `src/mockApi.ts` stands in for the server: never edit it.
+- Stack: Next.js (App Router, `src/app`) + React + TypeScript + Tailwind CSS. No UI component libraries. `src/lib/mockApi.ts` stands in for the server: never edit it.
   Call `apiGet(path, params)` from it.
 - Ticket: PRV-2417 listings page. Choices made where the ticket was unclear are written in README.md.

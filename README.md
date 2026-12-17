@@ -2,7 +2,8 @@
 
 `npm install`, then `npm run dev`. `npm run typecheck` checks types.
 
-Stack: Vite, React, TypeScript, MUI. The server is `src/mockApi.ts` (untouched).
+Stack: Next.js (App Router), React, TypeScript, Tailwind CSS. The server is `src/lib/mockApi.ts` (untouched).
+Open http://localhost:3000 after `npm run dev`.
 
 ## Choices where the ticket was unclear
 
@@ -17,4 +18,6 @@ Stack: Vite, React, TypeScript, MUI. The server is `src/mockApi.ts` (untouched).
 - **Failures**: one generic toast. A failed table shows "Listings could not be loaded"
   with a retry button, never the empty state. A failed card row shows "—". The table and
   the cards load independently, so one failing does not affect the other.
+- **Sort is read from localStorage after mount**, so the server HTML and first client render match.
+- **Status filter** is three toggle buttons (multi-select); the cards are a second way to set it.
 - **Stale responses** are dropped with a per-effect `stale` flag in the effect cleanup.
