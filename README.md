@@ -92,6 +92,14 @@ the table and never shows the "No listings found" empty state. Failed cards show
 back. It is loaded after the first render so the server HTML and the first client render
 match.
 
+**Validation and sanitising.** Search text has control characters removed, whitespace
+collapsed and a 100-character limit (`src/lib/sanitize.ts`). Page numbers are clamped to
+whole numbers of 0 or more, and only the known statuses (`draft`, `live`, `sold`) are
+sent. The remembered sort is validated when read back. Every API response is
+shape-checked in `src/lib/api.ts`, and a malformed answer is handled like a failed
+request: one toast and the failed-table message, never a crash. React escapes all text,
+and the app never uses `dangerouslySetInnerHTML`.
+
 **Display rules.** Dates are day first (`en-GB`, shown in the Dubai timezone so every
 laptop shows the same day). Prices read `AED 1,250,000`. Missing values show `—`. People
 are shown by `displayName`.
