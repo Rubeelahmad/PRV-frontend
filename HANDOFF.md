@@ -1,0 +1,37 @@
+# Handoff to the backend team: sort listings by agent (PRV-2417)
+
+The listings table must sort by **Agent**. `openapi.json` only allows
+`price`, `beds`, `listedAt`, `updatedAt` for `sort`, and the API silently ignores
+any other key (200, newest `updatedAt` first). The frontend does not sort loaded
+rows in the browser, so we need this on the server.
+
+## What we need
+
+| | |
+|---|---|
+| Endpoint and method | `GET /crm/listings` |
+| Parameter we send | `sort=agent` (with `order=asc` or `order=desc`) |
+| What the value means | Order by the agent's `displayName` (the name shown on screen), case-insensitive, A to Z when `asc` |
+| Default direction | The UI sends `asc` the first time the Agent header is clicked. The endpoint default stays `desc`, as today |
+| Where empty values go | Listings with no agent (`agent: null`) go **last in both directions**, same as empty prices |
+| Tie-breaker | `id` ascending, so paging never repeats or skips a row |
+| Screens that use it | Listings page (`/crm/listings`, PRV-2417) only, for now |
+
+Everything else stays as it is: `q`, `status`, `page`, `pageSize`, `order`, and the
+other sort keys. `/crm/listings/stats` is not affected and still only takes `q`.
+
+## What we need you to tell us back
+
+1. Confirm the key name is exactly `agent` (or tell us the name to use instead).
+2. Confirm `agent` is added to the `sort` enum in `openapi.json`.
+3. Confirm sorting is by `displayName`, case-insensitive, nulls last in both directions, tie-break `id` asc.
+4. **Will an unknown `sort` value now answer 400?** Today it is silently ignored, which
+   is why we cannot tell whether our request worked. We would prefer a 400.
+5. When it is deployed, so we can check it.
+
+## Until it ships
+
+The frontend already sends `sort=agent&order=...`. Until the backend supports it, the
+API ignores the key and returns newest `updatedAt` first, so the Agent column arrow
+will show but the rows will not be in agent order. That is expected, and the
+frontend should not be "fixed" to hide it.
