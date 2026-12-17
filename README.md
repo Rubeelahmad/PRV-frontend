@@ -1,23 +1,121 @@
-# PRV-2417 Listings page
+# PRV-frontend: Provident CRM listings page (PRV-2417)
 
-`npm install`, then `npm run dev`. `npm run typecheck` checks types.
+A listings screen for the Provident CRM: a server-driven table with sorting, paging,
+search, a multi-status filter and live status counter cards.
 
-Stack: Next.js (App Router), React, TypeScript, Tailwind CSS. The server is `src/lib/mockApi.ts` (untouched).
-Open http://localhost:3000 after `npm run dev`.
+Built with **Next.js (App Router)**, **React**, **TypeScript** and **Tailwind CSS**.
+There are no UI component libraries.
 
-## Choices where the ticket was unclear
+## Features
 
-- **Agent sort**: not in the contract. Sent as `sort=agent`; see `HANDOFF.md`.
-- **First click on a header** sorts ascending, the second flips to descending. The
+- Listings table: Reference, Title, Community, Price, Beds, Listed on, Agent, Status
+- 20 rows per page, Previous and Next, and a "Showing 21–40 of 237" summary
+- Click a header to sort by Price, Beds, Listed on or Agent. Click again to flip the
+  direction. An arrow marks the sorted column
+- Search box that waits 300 ms after typing stops
+- Multi-select Status filter (Draft, Live, Sold)
+- Draft, Live and Sold counter cards for the current search. Clicking a card filters
+  the table to that status, and clicking it again clears the filter
+- Slow or failing API handled: the table and the cards load independently, and a slow
+  old response can never replace a newer one
+
+## Getting started
+
+Requires Node.js 20 or newer.
+
+```bash
+npm install
+npm run dev
+```
+
+Open http://localhost:3000. If that port is busy, Next prints the port it picked, or
+run `npm run dev -- -p 3417`.
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Start the dev server |
+| `npm run build` | Production build |
+| `npm run start` | Serve the production build |
+| `npm run typecheck` | Run the TypeScript compiler without emitting files |
+
+## There is no real backend
+
+The server is not running. `src/lib/mockApi.ts` stands in for it: each call is delayed
+200–1400 ms and about 10% of calls fail on purpose. It is provided by the interview
+brief and must not be edited. Reload a few times to see the loading and error states.
+
+The API contract is [`openapi.json`](openapi.json). It is the only source of truth about
+the backend.
+
+## Project structure
+
+```
+src/
+  app/
+    layout.tsx        Root layout, wraps the page in the error toast provider
+    page.tsx          The listings route
+    globals.css       Tailwind import
+  components/
+    ListingsPage.tsx  Table, sorting, paging, search and filter state
+    StatCards.tsx     Draft / Live / Sold counter cards (own request, own state)
+    ErrorToast.tsx    Top-right toast and the reportError hook
+  lib/
+    api.ts            Typed calls: fetchListings, fetchStats
+    format.ts         en-GB dates, AED prices, "—" for missing values
+    sortStorage.ts    Remembers the sort per screen in localStorage
+    mockApi.ts        The mock server (do not edit)
+openapi.json          API contract
+HANDOFF.md            Request to the backend team (sort by agent)
+CLAUDE.md             House rules for the team and for AI assistants
+```
+
+## How it works
+
+**Everything is server-side.** Sort, search, filter and paging are query parameters
+(`sort`, `order`, `q`, `status`, `page`, `pageSize`). The browser never sorts or filters
+the rows it has loaded, because that would reorder 20 rows out of 237.
+
+**Stale responses.** Each fetch effect sets a local `stale` flag in its cleanup. If the
+inputs change before an answer arrives, the old answer is ignored.
+
+**Independent requests.** The table and the counter cards fetch separately. If one fails,
+the other keeps working.
+
+**Stats only take `q`.** `fetchStats` sends the search text and nothing else. The API
+answers 400 to any other parameter.
+
+**Errors.** Every failure shows one toast, top right: "An error occurred, please try
+again later". The detail is logged to the console only. A failed table says so inside
+the table and never shows the "No listings found" empty state. Failed cards show "—".
+
+**Remembered sort.** The sort is saved under `crm.listings.sort` and validated when read
+back. It is loaded after the first render so the server HTML and the first client render
+match.
+
+**Display rules.** Dates are day first (`en-GB`, shown in the Dubai timezone so every
+laptop shows the same day). Prices read `AED 1,250,000`. Missing values show `—`. People
+are shown by `displayName`.
+
+## Decisions where the ticket was unclear
+
+- The first click on a header sorts ascending and the second flips to descending. The
   default order (newest `updatedAt` first) has no visible column, so no arrow shows.
-- **Sort is remembered** in localStorage under `crm.listings.sort`. Search and status
-  filters are not remembered, only sort (as the house rules ask).
-- **Clicking a card** filters to that one status (replacing any multi-select). Clicking
-  the active card again clears it. Cards count the current search and ignore the status filter.
-- **Dates** are shown in the Dubai timezone, day first (en-GB), so every laptop shows the same day.
-- **Failures**: one generic toast. A failed table shows "Listings could not be loaded"
-  with a retry button, never the empty state. A failed card row shows "—". The table and
-  the cards load independently, so one failing does not affect the other.
-- **Sort is read from localStorage after mount**, so the server HTML and first client render match.
-- **Status filter** is three toggle buttons (multi-select); the cards are a second way to set it.
-- **Stale responses** are dropped with a per-effect `stale` flag in the effect cleanup.
+- Only the sort is remembered across refreshes. Search and filters are not.
+- Clicking a card replaces any multi-select with that single status. The cards count the
+  current search and ignore the status filter, so the numbers stay stable while you filter.
+- The status filter is three toggle buttons rather than a dropdown, so selected statuses
+  are always visible.
+
+## Known limitation: sorting by Agent
+
+The contract only allows `price`, `beds`, `listedAt` and `updatedAt` for `sort`, and the
+API silently ignores unknown keys. Sorting by agent therefore needs backend work, which
+is written up in [`HANDOFF.md`](HANDOFF.md). The frontend already sends `sort=agent`.
+Until the backend supports it, the Agent arrow shows but rows stay in newest-updated
+order. This is deliberate: there is no browser-side workaround.
+
+## House rules
+
+The team's rules (API ownership, lists, errors, display, commits) are in
+[`CLAUDE.md`](CLAUDE.md). Commits use the form `Area: what changed, in plain words`, and
+files are staged by name.
