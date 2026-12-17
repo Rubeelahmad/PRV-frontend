@@ -5,6 +5,7 @@ import { fetchListings, PAGE_SIZE, type Listing, type ListingStatus, type SortKe
 import { EMPTY, formatDate, formatPrice } from '@/lib/format';
 import { loadSort, saveSort, type SortState } from '@/lib/sortStorage';
 import { useReportError } from './ErrorToast';
+import { StatCards } from './StatCards';
 
 type Column = {
   label: string;
@@ -39,6 +40,12 @@ const COLUMNS: Column[] = [
   },
 ];
 
+const STATUSES: { value: ListingStatus; label: string }[] = [
+  { value: 'draft', label: 'Draft' },
+  { value: 'live', label: 'Live' },
+  { value: 'sold', label: 'Sold' },
+];
+
 type TableState = { kind: 'loading' | 'ready' | 'error'; rows: Listing[]; total: number };
 
 const btn =
@@ -50,6 +57,9 @@ export function ListingsPage() {
   // client render match (localStorage does not exist on the server).
   const [sort, setSort] = useState<SortState | null>(null);
   const [page, setPage] = useState(0);
+  const [searchText, setSearchText] = useState(''); // what is typed
+  const [q, setQ] = useState(''); // what is sent: typed text, 300 ms after typing stops
+  const [statuses, setStatuses] = useState<ListingStatus[]>([]);
   const [table, setTable] = useState<TableState>({ kind: 'loading', rows: [], total: 0 });
   const [reloadTick, setReloadTick] = useState(0);
 
@@ -58,12 +68,22 @@ export function ListingsPage() {
   }, []);
 
   useEffect(() => {
+    const next = searchText.trim();
+    if (next === q) return;
+    const timer = setTimeout(() => {
+      setQ(next);
+      setPage(0); // a new search goes back to the first page
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchText, q]);
+
+  useEffect(() => {
     if (!sort) return;
     // If the inputs change before the answer arrives, this run is stale:
     // its answer is dropped, so a slow old response can never replace a newer one.
     let stale = false;
     setTable((t) => ({ ...t, kind: 'loading' }));
-    fetchListings({ page, sort: sort.sort, order: sort.order, q: '', statuses: [] })
+    fetchListings({ page, sort: sort.sort, order: sort.order, q, statuses })
       .then((res) => {
         if (stale) return;
         setTable({ kind: 'ready', rows: res.data, total: res.meta.total });
@@ -76,7 +96,7 @@ export function ListingsPage() {
     return () => {
       stale = true;
     };
-  }, [page, sort, reloadTick, reportError]);
+  }, [page, sort, q, statuses, reloadTick, reportError]);
 
   function onSort(key: SortKey) {
     if (!sort) return;
@@ -89,6 +109,21 @@ export function ListingsPage() {
     setPage(0); // any change to sort goes back to the first page
   }
 
+  function onStatuses(next: ListingStatus[]) {
+    // Keep a fixed order so the same selection always sends the same string.
+    setStatuses(STATUSES.map((s) => s.value).filter((v) => next.includes(v)));
+    setPage(0); // any change to filters goes back to the first page
+  }
+
+  function toggleStatus(status: ListingStatus) {
+    onStatuses(statuses.includes(status) ? statuses.filter((s) => s !== status) : [...statuses, status]);
+  }
+
+  function onCard(status: ListingStatus) {
+    // Clicking the active card again clears the filter.
+    onStatuses(statuses.length === 1 && statuses[0] === status ? [] : [status]);
+  }
+
   const first = page * PAGE_SIZE + 1;
   const last = Math.min((page + 1) * PAGE_SIZE, table.total);
   const loading = table.kind === 'loading';
@@ -99,6 +134,43 @@ export function ListingsPage() {
         <h1 className="text-2xl font-semibold tracking-tight">Listings</h1>
         <p className="text-sm text-slate-500">Browse, search and filter every listing.</p>
       </header>
+
+      <StatCards q={q} selected={statuses} onSelect={onCard} />
+
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
+        <input
+          type="search"
+          value={searchText}
+          onChange={(e) => setSearchText(e.target.value)}
+          placeholder="Search reference, title or community"
+          aria-label="Search listings"
+          className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 sm:max-w-sm"
+        />
+        <fieldset className="flex items-center gap-2">
+          <legend className="sr-only">Filter by status</legend>
+          <span aria-hidden className="text-sm text-slate-500">
+            Status
+          </span>
+          {STATUSES.map((s) => {
+            const on = statuses.includes(s.value);
+            return (
+              <button
+                key={s.value}
+                type="button"
+                aria-pressed={on}
+                onClick={() => toggleStatus(s.value)}
+                className={`rounded-full border px-3 py-1 text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                  on
+                    ? 'border-indigo-600 bg-indigo-600 text-white'
+                    : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                {s.label}
+              </button>
+            );
+          })}
+        </fieldset>
+      </div>
 
       <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="relative overflow-x-auto">
