@@ -1,0 +1,32 @@
+{
+  "paths": {
+    "/crm/listings": {
+      "get": {
+        "summary": "One page of listings",
+        "parameters": [
+          { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 0, "default": 0 } },
+          { "name": "pageSize", "in": "query", "schema": { "type": "integer", "maximum": 50, "default": 20 } },
+          { "name": "sort", "in": "query", "schema": { "type": "string", "enum": ["price", "beds", "listedAt", "updatedAt"], "default": "updatedAt" } },
+          { "name": "order", "in": "query", "schema": { "type": "string", "enum": ["asc", "desc"], "default": "desc" } },
+          { "name": "q", "in": "query", "description": "Matches reference, title or community", "schema": { "type": "string" } },
+          { "name": "status", "in": "query", "description": "Comma-separated: draft,live,sold", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "{ data: Listing[], meta: { total, page, pageSize } }. Empty prices sort last in both directions." }
+        }
+      }
+    },
+    "/crm/listings/stats": {
+      "get": {
+        "summary": "Listing counts per status, for counter cards",
+        "parameters": [
+          { "name": "q", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "{ draft, live, sold, total }" },
+          "400": { "description": "Any parameter not listed here" }
+        }
+      }
+    }
+  }
+}
