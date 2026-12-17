@@ -35,3 +35,41 @@ The frontend already sends `sort=agent&order=...`. Until the backend supports it
 API ignores the key and returns newest `updatedAt` first, so the Agent column arrow
 will show but the rows will not be in agent order. That is expected, and the
 frontend should not be "fixed" to hide it.
+
+---
+
+# Handoff to the backend team: filter listings by beds (PRV-2417)
+
+The listings screen has a Beds filter (1, 2, 3, 4; several can be picked). `openapi.json`
+has no beds filter: `q` only matches reference, title and community, and `status` is the
+only other filter. The frontend does not filter loaded rows or guess from titles, so we need this on the server.
+
+## What we need
+
+| | |
+|---|---|
+| Endpoint and method | `GET /crm/listings` |
+| Parameter we send | `beds`, for example `beds=2` or `beds=1,3` |
+| What the value means | Comma-separated whole numbers. A listing matches when its `beds` equals **any** of them (same style as `status`) |
+| Default | Not sent when no beds are picked: no beds filter, all listings |
+| Empty values | A listing with no `beds` value never matches a beds filter |
+| Combines with | `q`, `status`, `sort`, `order`: all must hold. `meta.total` must count the filtered rows |
+| Tie-breaker | Unchanged: the current sort order, then `id` ascending |
+| Screens that use it | Listings page (PRV-2417) only, for now |
+
+`/crm/listings/stats` is **not** affected and still takes only `q`. The counter cards do
+not change with the beds filter, so we are not asking for `beds` on stats.
+
+## What we need you to tell us back
+
+1. Confirm the parameter name is exactly `beds` and that it is added to `openapi.json`.
+2. Confirm the multi-value format (comma-separated, like `status`) and the "any of" meaning.
+3. What are the largest and smallest bed counts we should offer? We assume 1 to 4. Is a studio `0`?
+4. What does the API do with an invalid value such as `beds=abc`: a 400, or ignore it?
+5. When it is deployed, so we can check it.
+
+## Until it ships
+
+The frontend already sends `beds`. Until the backend supports it the API ignores the
+parameter, so picking a bed count highlights the button and resets to page 1 but the rows
+are not filtered. That is expected, and the frontend should not be changed to hide it.

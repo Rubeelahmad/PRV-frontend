@@ -114,6 +114,12 @@ are shown by `displayName`.
 - The status filter is three toggle buttons rather than a dropdown, so selected statuses
   are always visible.
 
+## Known limitation: Beds filter
+
+Like the Agent sort, the contract has no beds filter. The page sends `beds=1,2` and
+[`HANDOFF.md`](HANDOFF.md) asks the backend for it. Until then the buttons work but rows are not
+filtered. Rows are never filtered in the browser.
+
 ## Known limitation: sorting by Agent
 
 The contract only allows `price`, `beds`, `listedAt` and `updatedAt` for `sort`, and the
