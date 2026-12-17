@@ -2,10 +2,16 @@ import { useEffect, useState } from 'react';
 import {
   Box,
   Button,
+  Checkbox,
   Chip,
   CircularProgress,
   Container,
+  FormControl,
+  InputLabel,
+  ListItemText,
+  MenuItem,
   Paper,
+  Select,
   Table,
   TableBody,
   TableCell,
@@ -13,16 +19,19 @@ import {
   TableHead,
   TableRow,
   TableSortLabel,
+  TextField,
   Typography,
 } from '@mui/material';
 import {
   fetchListings,
   PAGE_SIZE,
   type Listing,
+  type ListingStatus,
   type SortKey,
 } from './api';
 import { useReportError } from './ErrorToast';
 import { EMPTY, formatDate, formatPrice } from './format';
+import { StatCards } from './StatCards';
 import { loadSort, saveSort, type SortState } from './sortStorage';
 
 type Column = {
@@ -43,6 +52,12 @@ const COLUMNS: Column[] = [
   { label: 'Status', render: (l) => l.status },
 ];
 
+const STATUSES: { value: ListingStatus; label: string }[] = [
+  { value: 'draft', label: 'Draft' },
+  { value: 'live', label: 'Live' },
+  { value: 'sold', label: 'Sold' },
+];
+
 type TableState =
   | { kind: 'loading'; rows: Listing[]; total: number }
   | { kind: 'ready'; rows: Listing[]; total: number }
@@ -52,15 +67,28 @@ export function ListingsPage() {
   const reportError = useReportError();
   const [sort, setSort] = useState<SortState>(loadSort);
   const [page, setPage] = useState(0);
+  const [searchText, setSearchText] = useState(''); // what is typed
+  const [q, setQ] = useState(''); // what is sent: typed text, 300 ms after typing stops
+  const [statuses, setStatuses] = useState<ListingStatus[]>([]);
   const [table, setTable] = useState<TableState>({ kind: 'loading', rows: [], total: 0 });
   const [reloadTick, setReloadTick] = useState(0);
+
+  useEffect(() => {
+    const next = searchText.trim();
+    if (next === q) return;
+    const timer = setTimeout(() => {
+      setQ(next);
+      setPage(0); // a new search goes back to the first page
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchText, q]);
 
   useEffect(() => {
     // If the inputs change before the answer arrives, this run is stale:
     // its answer is dropped, so a slow old response can never replace a newer one.
     let stale = false;
     setTable((t) => ({ kind: 'loading', rows: t.rows, total: t.total }));
-    fetchListings({ page, sort: sort.sort, order: sort.order, q: '', statuses: [] })
+    fetchListings({ page, sort: sort.sort, order: sort.order, q, statuses })
       .then((res) => {
         if (stale) return;
         setTable({ kind: 'ready', rows: res.data, total: res.meta.total });
@@ -73,7 +101,7 @@ export function ListingsPage() {
     return () => {
       stale = true;
     };
-  }, [page, sort, reloadTick, reportError]);
+  }, [page, sort, q, statuses, reloadTick, reportError]);
 
   function onSort(key: SortKey) {
     const next: SortState =
@@ -85,6 +113,17 @@ export function ListingsPage() {
     setPage(0); // any change to sort goes back to the first page
   }
 
+  function onStatuses(next: ListingStatus[]) {
+    // Keep a fixed order so the same selection always sends the same string.
+    setStatuses(STATUSES.map((s) => s.value).filter((v) => next.includes(v)));
+    setPage(0); // any change to filters goes back to the first page
+  }
+
+  function onCard(status: ListingStatus) {
+    // Clicking the active card again clears the filter.
+    onStatuses(statuses.length === 1 && statuses[0] === status ? [] : [status]);
+  }
+
   const first = page * PAGE_SIZE + 1;
   const last = Math.min((page + 1) * PAGE_SIZE, table.total);
   const loading = table.kind === 'loading';
@@ -94,6 +133,42 @@ export function ListingsPage() {
       <Typography variant="h5" component="h1" gutterBottom>
         Listings
       </Typography>
+
+      <StatCards q={q} selected={statuses} onSelect={onCard} />
+
+      <Box sx={{ display: 'flex', gap: 2, mb: 2 }}>
+        <TextField
+          size="small"
+          label="Search"
+          placeholder="Reference, title or community"
+          value={searchText}
+          onChange={(e) => setSearchText(e.target.value)}
+          sx={{ minWidth: 320 }}
+        />
+        <FormControl size="small" sx={{ minWidth: 200 }}>
+          <InputLabel id="status-filter-label">Status</InputLabel>
+          <Select
+            labelId="status-filter-label"
+            label="Status"
+            multiple
+            value={statuses}
+            onChange={(e) => {
+              const v = e.target.value;
+              onStatuses((typeof v === 'string' ? v.split(',') : v) as ListingStatus[]);
+            }}
+            renderValue={(sel) =>
+              sel.map((v) => STATUSES.find((s) => s.value === v)?.label).join(', ')
+            }
+          >
+            {STATUSES.map((s) => (
+              <MenuItem key={s.value} value={s.value}>
+                <Checkbox checked={statuses.includes(s.value)} />
+                <ListItemText primary={s.label} />
+              </MenuItem>
+            ))}
+          </Select>
+        </FormControl>
+      </Box>
 
       <Paper variant="outlined">
         <TableContainer sx={{ position: 'relative', minHeight: 200 }}>
