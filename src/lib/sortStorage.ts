@@ -1,4 +1,4 @@
-import type { Order, SortKey } from './api';
+import type { Order, SortKey } from '@/lib/api';
 
 export type SortState = { sort: SortKey; order: Order };
 
