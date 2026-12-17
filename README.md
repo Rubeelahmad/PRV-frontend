@@ -1,7 +1,7 @@
 # PRV-frontend: Provident CRM listings page (PRV-2417)
 
 A listings screen for the Provident CRM: a server-driven table with sorting, paging,
-search, a multi-status filter and live status counter cards.
+search, status and beds filters and live status counter cards.
 
 Built with **Next.js (App Router)**, **React**, **TypeScript** and **Tailwind CSS**.
 There are no UI component libraries.
@@ -14,6 +14,8 @@ There are no UI component libraries.
   direction. An arrow marks the sorted column
 - Search box that waits 300 ms after typing stops
 - Multi-select Status filter (Draft, Live, Sold)
+- Multi-select Beds filter (1, 2, 3, 4). **Needs a backend change before it filters rows:**
+  see [What is waiting on the backend](#what-is-waiting-on-the-backend)
 - Draft, Live and Sold counter cards for the current search. Clicking a card filters
   the table to that status, and clicking it again clears the filter
 - Slow or failing API handled: the table and the cards load independently, and a slow
@@ -56,23 +58,24 @@ src/
     page.tsx          The listings route
     globals.css       Tailwind import
   components/
-    ListingsPage.tsx  Table, sorting, paging, search and filter state
+    ListingsPage.tsx  Table, sorting, paging, search, status and beds filters
     StatCards.tsx     Draft / Live / Sold counter cards (own request, own state)
     ErrorToast.tsx    Top-right toast and the reportError hook
   lib/
-    api.ts            Typed calls: fetchListings, fetchStats
+    api.ts            Typed calls (fetchListings, fetchStats) and response shape checks
+    sanitize.ts       Search text and page number cleaning
     format.ts         en-GB dates, AED prices, "—" for missing values
     sortStorage.ts    Remembers the sort per screen in localStorage
     mockApi.ts        The mock server (do not edit)
 openapi.json          API contract
-HANDOFF.md            Request to the backend team (sort by agent)
+HANDOFF.md            Requests to the backend team (sort by agent, filter by beds)
 CLAUDE.md             House rules for the team and for AI assistants
 ```
 
 ## How it works
 
 **Everything is server-side.** Sort, search, filter and paging are query parameters
-(`sort`, `order`, `q`, `status`, `page`, `pageSize`). The browser never sorts or filters
+(`sort`, `order`, `q`, `status`, `beds`, `page`, `pageSize`). The browser never sorts or filters
 the rows it has loaded, because that would reorder 20 rows out of 237.
 
 **Stale responses.** Each fetch effect sets a local `stale` flag in its cleanup. If the
@@ -94,8 +97,8 @@ match.
 
 **Validation and sanitising.** Search text has control characters removed, whitespace
 collapsed and a 100-character limit (`src/lib/sanitize.ts`). Page numbers are clamped to
-whole numbers of 0 or more, and only the known statuses (`draft`, `live`, `sold`) are
-sent. The remembered sort is validated when read back. Every API response is
+whole numbers of 0 or more, only the known statuses (`draft`, `live`, `sold`) are
+sent, and beds are sent only as whole numbers from 1 to 10. The remembered sort is validated when read back. Every API response is
 shape-checked in `src/lib/api.ts`, and a malformed answer is handled like a failed
 request: one toast and the failed-table message, never a crash. React escapes all text,
 and the app never uses `dangerouslySetInnerHTML`.
@@ -111,22 +114,31 @@ are shown by `displayName`.
 - Only the sort is remembered across refreshes. Search and filters are not.
 - Clicking a card replaces any multi-select with that single status. The cards count the
   current search and ignore the status filter, so the numbers stay stable while you filter.
-- The status filter is three toggle buttons rather than a dropdown, so selected statuses
-  are always visible.
+- The status and beds filters are rows of toggle buttons rather than dropdowns, so the
+  selected values are always visible.
+- Several beds can be picked at once and a listing matches any of them (like status).
+  Picking none means no beds filter.
+- The beds filter does not change the counter cards. Stats still take only `q`, and the
+  cards describe the current search, not the filters.
+- Any filter change (status, beds, a card click, search) returns to page 1.
 
-## Known limitation: Beds filter
+## What is waiting on the backend
 
-Like the Agent sort, the contract has no beds filter. The page sends `beds=1,2` and
-[`HANDOFF.md`](HANDOFF.md) asks the backend for it. Until then the buttons work but rows are not
-filtered. Rows are never filtered in the browser.
+Two features are fully built in the UI but need the backend team before they affect the
+rows. In both cases the contract cannot do what the ticket needs, so the page sends the
+parameter it would like and [`HANDOFF.md`](HANDOFF.md) describes exactly what to build.
+There is no browser-side workaround: rows are never sorted or filtered in the browser.
 
-## Known limitation: sorting by Agent
+| Feature | What the page sends | Works today? | What you see until the backend ships |
+|---|---|---|---|
+| Sort by Agent | `sort=agent&order=asc\|desc` | Arrow, remembered sort, page reset: yes. Row order: no | The API ignores the key and returns newest `updatedAt` first |
+| Filter by Beds | `beds=2,3` | Buttons, page reset: yes. Row filtering: no | The API ignores the parameter, so all bed counts stay visible |
 
-The contract only allows `price`, `beds`, `listedAt` and `updatedAt` for `sort`, and the
-API silently ignores unknown keys. Sorting by agent therefore needs backend work, which
-is written up in [`HANDOFF.md`](HANDOFF.md). The frontend already sends `sort=agent`.
-Until the backend supports it, the Agent arrow shows but rows stay in newest-updated
-order. This is deliberate: there is no browser-side workaround.
+Sorting by the **Beds column** is different and works today, because `beds` is already
+an allowed `sort` key in the contract.
+
+When the backend ships either one, no frontend change is needed, only a check that the
+rows now behave. Add the new key to `openapi.json` at the same time.
 
 ## House rules
 

@@ -1,11 +1,26 @@
-# Handoff to the backend team: sort listings by agent (PRV-2417)
+# Handoff to the backend team (PRV-2417)
+
+Two things in the listings screen need a backend change. Both are on
+`GET /crm/listings`, and both are already sent by the frontend, so nothing needs
+to change on our side when they ship.
+
+| # | Request | Parameter | Section |
+|---|---|---|---|
+| 1 | Sort by agent | `sort=agent` | [below](#1-sort-listings-by-agent) |
+| 2 | Filter by beds | `beds=1,3` | [further down](#2-filter-listings-by-beds) |
+
+Reminder of the rules behind these requests: the contract (`openapi.json`) is the only
+truth about the API, the frontend never sorts or filters loaded rows, and the API
+silently ignores keys it does not know.
+
+## 1. Sort listings by agent
 
 The listings table must sort by **Agent**. `openapi.json` only allows
 `price`, `beds`, `listedAt`, `updatedAt` for `sort`, and the API silently ignores
 any other key (200, newest `updatedAt` first). The frontend does not sort loaded
 rows in the browser, so we need this on the server.
 
-## What we need
+### What we need
 
 | | |
 |---|---|
@@ -20,7 +35,7 @@ rows in the browser, so we need this on the server.
 Everything else stays as it is: `q`, `status`, `page`, `pageSize`, `order`, and the
 other sort keys. `/crm/listings/stats` is not affected and still only takes `q`.
 
-## What we need you to tell us back
+### What we need you to tell us back
 
 1. Confirm the key name is exactly `agent` (or tell us the name to use instead).
 2. Confirm `agent` is added to the `sort` enum in `openapi.json`.
@@ -29,22 +44,20 @@ other sort keys. `/crm/listings/stats` is not affected and still only takes `q`.
    is why we cannot tell whether our request worked. We would prefer a 400.
 5. When it is deployed, so we can check it.
 
-## Until it ships
+### Until it ships
 
 The frontend already sends `sort=agent&order=...`. Until the backend supports it, the
 API ignores the key and returns newest `updatedAt` first, so the Agent column arrow
 will show but the rows will not be in agent order. That is expected, and the
 frontend should not be "fixed" to hide it.
 
----
-
-# Handoff to the backend team: filter listings by beds (PRV-2417)
+## 2. Filter listings by beds
 
 The listings screen has a Beds filter (1, 2, 3, 4; several can be picked). `openapi.json`
 has no beds filter: `q` only matches reference, title and community, and `status` is the
 only other filter. The frontend does not filter loaded rows or guess from titles, so we need this on the server.
 
-## What we need
+### What we need
 
 | | |
 |---|---|
@@ -60,7 +73,7 @@ only other filter. The frontend does not filter loaded rows or guess from titles
 `/crm/listings/stats` is **not** affected and still takes only `q`. The counter cards do
 not change with the beds filter, so we are not asking for `beds` on stats.
 
-## What we need you to tell us back
+### What we need you to tell us back
 
 1. Confirm the parameter name is exactly `beds` and that it is added to `openapi.json`.
 2. Confirm the multi-value format (comma-separated, like `status`) and the "any of" meaning.
@@ -68,7 +81,7 @@ not change with the beds filter, so we are not asking for `beds` on stats.
 4. What does the API do with an invalid value such as `beds=abc`: a 400, or ignore it?
 5. When it is deployed, so we can check it.
 
-## Until it ships
+### Until it ships
 
 The frontend already sends `beds`. Until the backend supports it the API ignores the
 parameter, so picking a bed count highlights the button and resets to page 1 but the rows
